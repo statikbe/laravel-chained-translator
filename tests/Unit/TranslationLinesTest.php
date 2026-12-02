@@ -50,6 +50,53 @@ describe('TranslationLines::merge', function () {
         ]);
     });
 
+    it('keeps a dotted override whole when a deeper parent is a translation line', function () {
+        // Laravel finds a flat key only at the top of the group, so it must not be left halfway.
+        $lines = ['menu' => ['home' => 'Home']];
+
+        expect(TranslationLines::merge($lines, ['menu.home.title' => 'Title']))->toBe([
+            'menu' => ['home' => 'Home'],
+            'menu.home.title' => 'Title',
+        ]);
+    });
+
+    it('keeps a translation line flat when it would replace nested lines from another file', function () {
+        // Each file is undotted on its own, so 'pages.list' arrives nested and must go to the top of the group.
+        $lines = ['pages' => ['list' => ['show' => 'pages/{page}']]];
+
+        expect(TranslationLines::merge($lines, ['pages' => ['list' => 'Pages']]))->toBe([
+            'pages' => ['list' => ['show' => 'pages/{page}']],
+            'pages.list' => 'Pages',
+        ]);
+    });
+
+    it('keeps nested lines flat when their parent is a translation line from another file', function () {
+        $lines = ['pages' => ['list' => 'pages']];
+
+        expect(TranslationLines::merge($lines, ['pages' => ['list' => ['show' => 'pages/{page}']]]))->toBe([
+            'pages' => ['list' => 'pages'],
+            'pages.list.show' => 'pages/{page}',
+        ]);
+    });
+
+    it('overrides a line kept flat at the top of the group', function () {
+        $lines = ['pages' => ['list' => 'pages'], 'pages.list.show' => 'old'];
+
+        expect(TranslationLines::merge($lines, ['pages' => ['list' => ['show' => 'new']]]))->toBe([
+            'pages' => ['list' => 'pages'],
+            'pages.list.show' => 'new',
+        ]);
+    });
+
+    it('keeps a nested dotted key flat at the top of the group when a parent is a translation line', function () {
+        $lines = ['pages' => ['list' => 'x']];
+
+        expect(TranslationLines::merge($lines, ['pages' => ['list.show' => 'y']]))->toBe([
+            'pages' => ['list' => 'x'],
+            'pages.list.show' => 'y',
+        ]);
+    });
+
     it('overrides lists by index, like array_replace_recursive', function () {
         expect(TranslationLines::merge(['options' => ['A', 'B']], ['options' => ['X']]))->toBe([
             'options' => ['X', 'B'],
@@ -64,6 +111,24 @@ describe('TranslationLines::undot', function () {
 
         expect(TranslationLines::undot($lines))->toBe([
             'greeting' => ['hello' => 'Dotted hello', 'bye' => 'Bye'],
+        ]);
+    });
+
+    it('keeps a dotted key whole when one of its parents is a translation line too', function () {
+        $lines = ['pages.list' => 'pages', 'pages.list.show' => 'pages/{page}', 'pages.other.edit' => 'edit'];
+
+        expect(TranslationLines::undot($lines))->toBe([
+            'pages' => ['list' => 'pages', 'other' => ['edit' => 'edit']],
+            'pages.list.show' => 'pages/{page}',
+        ]);
+    });
+
+    it('keeps a dotted key whole when it would replace the lines nested under it', function () {
+        $lines = ['pages.list.show' => 'pages/{page}', 'pages.list' => 'pages'];
+
+        expect(TranslationLines::undot($lines))->toBe([
+            'pages' => ['list' => ['show' => 'pages/{page}']],
+            'pages.list' => 'pages',
         ]);
     });
 });

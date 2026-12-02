@@ -215,7 +215,11 @@ class ChainLoader implements Loader
         $namespaces = [];
 
         foreach ($this->loaders as $loader) {
-            $namespaces += $loader->namespaces();
+            // Laravel 12 declares the loader's namespaces as a plain array, Laravel 13 as array<string, string>.
+            // @mago-ignore analysis:redundant-docblock-type
+            /** @var array<string, string> $loaderNamespaces */
+            $loaderNamespaces = $loader->namespaces();
+            $namespaces += $loaderNamespaces;
         }
 
         return $namespaces;
