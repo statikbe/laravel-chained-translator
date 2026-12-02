@@ -124,6 +124,54 @@ describe('saving and reading', function () {
         expect(__('paths.posts.list.show', [], 'en'))->toBe('posts/{post}');
     });
 
+    it('finds a line and the lines under it when they come from different files', function () {
+        $this->writeLangFile($this->langPath . '/en/paths.php', [
+            'pages.list.show' => 'pages/{page}',
+            'posts.list' => 'posts',
+        ]);
+        $this->writeLangFile($this->customLangPath . '/en/paths.php', [
+            'pages.list' => 'Pages',
+            'posts.list.show' => 'posts/{post}',
+        ]);
+
+        expect(__('paths.pages.list', [], 'en'))->toBe('Pages');
+        expect(__('paths.pages.list.show', [], 'en'))->toBe('pages/{page}');
+        expect(__('paths.posts.list', [], 'en'))->toBe('posts');
+        expect(__('paths.posts.list.show', [], 'en'))->toBe('posts/{post}');
+    });
+
+    it('lets a custom line override an app line that is kept flat', function () {
+        $this->writeLangFile($this->langPath . '/en/paths.php', ['pages.list' => 'pages', 'pages.list.show' => 'old']);
+        $this->writeLangFile($this->customLangPath . '/en/paths.php', ['pages.list.show' => 'new']);
+
+        expect(__('paths.pages.list', [], 'en'))->toBe('pages');
+        expect(__('paths.pages.list.show', [], 'en'))->toBe('new');
+    });
+
+    it('finds a dotted key nested in an array when a parent is a translation line', function () {
+        $this->writeLangFile($this->langPath . '/en/paths.php', ['pages' => ['list' => 'pages']]);
+        $this->writeLangFile($this->customLangPath . '/en/paths.php', ['pages' => ['list.show' => 'pages/{page}']]);
+
+        expect(__('paths.pages.list', [], 'en'))->toBe('pages');
+        expect(__('paths.pages.list.show', [], 'en'))->toBe('pages/{page}');
+    });
+
+    it('keeps a line and the lines under it from different files when merging into the app', function () {
+        $this->writeLangFile($this->langPath . '/en/paths.php', ['pages.list.show' => 'pages/{page}', 'posts.list' => 'posts']);
+        $this->translationManager()->save('en', 'paths', 'pages.list', 'Pages');
+        $this->translationManager()->save('en', 'paths', 'posts.list.show', 'posts/{post}');
+
+        $this->translationManager()->mergeChainedTranslationsIntoDefaultTranslations('en');
+        // Only the app file is left, so the lines are found in the file the merge wrote.
+        unlink($this->customLangPath . '/en/paths.php');
+        app('translator')->setLoaded([]);
+
+        expect(__('paths.pages.list', [], 'en'))->toBe('Pages');
+        expect(__('paths.pages.list.show', [], 'en'))->toBe('pages/{page}');
+        expect(__('paths.posts.list', [], 'en'))->toBe('posts');
+        expect(__('paths.posts.list.show', [], 'en'))->toBe('posts/{post}');
+    });
+
     it('keeps dotted keys flat when keys are not grouped in arrays', function () {
         config()->set('laravel-chained-translator.group_keys_in_array', false);
 

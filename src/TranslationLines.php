@@ -16,9 +16,10 @@ use Illuminate\Support\Str;
  * placed inside the nested arrays, and into the longest key that already exists: a custom line
  * 'custom.items.*.name.required' goes into 'custom' => ['items.*.name' => ['required' => ...]].
  *
- * A dotted key is placed as a whole or not at all, as Laravel finds a line only when its key is nested all the
- * way or flat at the top of the group. Where a line and the lines under it share a key, e.g. 'pages.list' and
- * 'pages.list.show', one of them is nested and the other one stays flat, so Laravel still finds both.
+ * A line is placed as a whole or not at all, as Laravel finds a line only when its key is nested all the way or
+ * flat at the top of the group. A line that cannot be nested, e.g. 'pages.list.show' when 'pages.list' is a
+ * translation line, or 'pages.list' when lines are nested under it, stays flat at the top of the group with its
+ * full key, also when it comes from a nested array. So Laravel finds every line, whichever file it comes from.
  */
 final class TranslationLines
 {
@@ -31,7 +32,7 @@ final class TranslationLines
      */
     public static function undot(array $lines): array
     {
-        $dotted = array_filter($lines, self::isDotted(...), ARRAY_FILTER_USE_KEY);
+        $dotted = array_filter($lines, TranslationKey::isDotted(...), ARRAY_FILTER_USE_KEY);
 
         return self::merge(array_diff_key($lines, $dotted), $dotted);
     }
@@ -39,9 +40,10 @@ final class TranslationLines
     /**
      * Lays the overriding lines over the lines, placing each key in the existing nested arrays.
      *
-     * A key stays as it is when it cannot be split into segments (see isSplittable()), when one of its
-     * parents is a translation line itself, e.g. 'between.numeric' when 'between' is a string, or when it is
-     * a translation line that would replace the lines nested under it.
+     * A key stays flat at the top of the group, with its full key, when it cannot be split into segments
+     * (see TranslationKey::isSplittable()), when one of its parents is a translation line, e.g. 'between.numeric' when
+     * 'between' is a string, or when it is a translation line that would replace the lines nested under it.
+     * Lines nested under a key that is a translation line stay flat too, each with its full key.
      *
      * @param array<array-key, mixed> $lines
      * @param array<array-key, mixed> $overrides
@@ -51,28 +53,53 @@ final class TranslationLines
     {
         /** @var mixed $value */
         foreach ($overrides as $key => $value) {
-            // A key that cannot be placed stays as it is.
-            $lines = self::place($lines, $key, $value) ?? array_replace($lines, [$key => $value]);
+            $flat = [];
+            $lines = array_replace(self::place($lines, $key, $value, '', $flat), $flat);
         }
 
         return $lines;
     }
 
     /**
-     * Null when the key cannot be placed: the caller keeps it as it is.
+     * Merges the overriding lines into the lines nested under the prefix. Lines that cannot be placed are
+     * added to $flat with their full key.
      *
      * @param array<array-key, mixed> $lines
-     * @return array<array-key, mixed>|null
+     * @param array<array-key, mixed> $overrides
+     * @param array<array-key, mixed> $flat
+     * @return array<array-key, mixed>
      */
-    private static function place(array $lines, int|string $key, mixed $value): ?array
+    private static function mergeUnder(array $lines, array $overrides, string $prefix, array &$flat): array
+    {
+        /** @var mixed $value */
+        foreach ($overrides as $key => $value) {
+            $lines = self::place($lines, $key, $value, $prefix, $flat);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Places the line in the lines nested under the prefix, or adds it to $flat with its full key when it
+     * cannot be placed. The lines are returned unchanged then.
+     *
+     * @param array<array-key, mixed> $lines
+     * @param array<array-key, mixed> $flat
+     * @return array<array-key, mixed>
+     */
+    private static function place(array $lines, int|string $key, mixed $value, string $prefix, array &$flat): array
     {
         if (array_key_exists($key, $lines)) {
-            return self::override($lines, $key, $value);
+            return self::override($lines, $key, $value, $prefix, $flat);
         }
 
         $leaves = self::leavesBelongingInDottedKeys($lines, $key, $value);
 
-        return $leaves !== null ? self::merge($lines, $leaves) : self::placeNew($lines, $key, $value);
+        if ($leaves !== null) {
+            return self::mergeUnder($lines, $leaves, $prefix, $flat);
+        }
+
+        return self::placeNew($lines, $key, $value, $prefix, $flat);
     }
 
     /**
@@ -94,90 +121,82 @@ final class TranslationLines
         /** @var array<string, mixed> $leaves */
         $leaves = Arr::dot($value, $key . '.');
 
-        return collect(array_keys($leaves))->every(self::isSplittable(...)) ? $leaves : null;
+        return collect(array_keys($leaves))->every(TranslationKey::isSplittable(...)) ? $leaves : null;
     }
 
     /**
      * Places a key that is not in the lines yet: a dotted key in the longest existing key it starts with,
-     * e.g. 'items.*.name' before 'items', or else nested under its first segment. Null when nesting would
+     * e.g. 'items.*.name' before 'items', or else nested under its first segment. Kept flat when nesting would
      * replace a translation line, here or deeper, or the lines nested under the key.
      *
      * @param array<array-key, mixed> $lines
-     * @return array<array-key, mixed>|null
+     * @param array<array-key, mixed> $flat
+     * @return array<array-key, mixed>
      */
-    private static function placeNew(array $lines, int|string $key, mixed $value): ?array
+    private static function placeNew(array $lines, int|string $key, mixed $value, string $prefix, array &$flat): array
     {
-        if (!self::isDotted($key)) {
+        if (!TranslationKey::isDotted($key)) {
             $lines[$key] = $value;
 
             return $lines;
         }
 
-        $parent = self::longestExistingParent($lines, (string) $key) ?? Str::before((string) $key, '.');
+        $parent = TranslationKey::longestExistingParent($lines, (string) $key) ?? Str::before((string) $key, '.');
         $rest = Str::after((string) $key, $parent . '.');
         /** @var mixed $parentLines */
         $parentLines = $lines[$parent] ?? [];
 
-        $placed = is_array($parentLines) ? self::place($parentLines, $rest, $value) : null;
+        if (!is_array($parentLines)) {
+            self::keepFlat($flat, TranslationKey::join($prefix, $key), $value);
 
-        return $placed === null ? null : array_replace($lines, [$parent => $placed]);
+            return $lines;
+        }
+
+        return array_replace($lines, [
+            $parent => self::place($parentLines, $rest, $value, TranslationKey::join($prefix, $parent), $flat),
+        ]);
     }
 
     /**
      * Overrides an existing line: an array line is merged with an overriding array, a translation line is
-     * replaced. Null when a translation line would replace an array line: the lines nested in it stay, or
-     * Laravel would no longer find them.
+     * replaced by a translation line. A translation line does not replace an array line, nor the other way
+     * around: the overriding lines stay flat, or Laravel would no longer find the lines they replace.
      *
      * @param array<array-key, mixed> $lines
-     * @return array<array-key, mixed>|null
+     * @param array<array-key, mixed> $flat
+     * @return array<array-key, mixed>
      */
-    private static function override(array $lines, int|string $key, mixed $value): ?array
+    private static function override(array $lines, int|string $key, mixed $value, string $prefix, array &$flat): array
     {
         /** @var mixed $line */
         $line = $lines[$key];
 
-        if (!is_array($line)) {
+        if (is_array($line) && is_array($value)) {
+            return array_replace($lines, [$key => self::mergeUnder(
+                $line,
+                $value,
+                TranslationKey::join($prefix, $key),
+                $flat,
+            )]);
+        }
+
+        if (!is_array($line) && !is_array($value)) {
             return array_replace($lines, [$key => $value]);
         }
 
-        return is_array($value) ? array_replace($lines, [$key => self::merge($line, $value)]) : null;
+        self::keepFlat($flat, TranslationKey::join($prefix, $key), $value);
+
+        return $lines;
     }
 
     /**
-     * The longest key in the lines that the dotted key starts with, e.g. 'items.*.name' for
-     * 'items.*.name.required', or null when there is none.
+     * Adds a line that cannot be nested to the flat lines: a translation line with its full key, an array
+     * with the full key of each of its lines, as Laravel finds a flat key only when it is a whole line.
      *
-     * @param array<array-key, mixed> $lines
+     * @param array<array-key, mixed> $flat
      */
-    private static function longestExistingParent(array $lines, string $key): ?string
+    private static function keepFlat(array &$flat, string $key, mixed $value): void
     {
-        $parent = $key;
-
-        while (str_contains($parent, '.')) {
-            $parent = Str::beforeLast($parent, '.');
-
-            if (array_key_exists($parent, $lines)) {
-                return $parent;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Whether the key can be split into nested keys and has a dot to split on.
-     */
-    private static function isDotted(int|string $key): bool
-    {
-        return str_contains((string) $key, '.') && self::isSplittable($key);
-    }
-
-    /**
-     * Whether the key can be split on its dots. Not when a dot is followed by a space, as the key is likely
-     * a sentence, e.g. "Saved. Thanks.", or when a segment is empty, e.g. "etc.".
-     */
-    private static function isSplittable(int|string $key): bool
-    {
-        return !str_contains((string) $key, '. ') && !in_array('', explode('.', (string) $key), true);
+        $flat = array_replace($flat, is_array($value) ? Arr::dot($value, $key . '.') : [$key => $value]);
     }
 }
