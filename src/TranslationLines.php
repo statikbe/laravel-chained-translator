@@ -15,6 +15,10 @@ use Illuminate\Support\Str;
  * but not when asked for the whole 'validation.attributes' array, as the validator does. So a dotted key is
  * placed inside the nested arrays, and into the longest key that already exists: a custom line
  * 'custom.items.*.name.required' goes into 'custom' => ['items.*.name' => ['required' => ...]].
+ *
+ * A dotted key is placed as a whole or not at all, as Laravel finds a line only when its key is nested all the
+ * way or flat at the top of the group. Where a line and the lines under it share a key, e.g. 'pages.list' and
+ * 'pages.list.show', one of them is nested and the other one stays flat, so Laravel still finds both.
  */
 final class TranslationLines
 {
@@ -35,8 +39,9 @@ final class TranslationLines
     /**
      * Lays the overriding lines over the lines, placing each key in the existing nested arrays.
      *
-     * A key stays as it is when it cannot be split into segments (see isSplittable()), or when one of its
-     * parents is a translation line itself, e.g. 'between.numeric' when 'between' is a string.
+     * A key stays as it is when it cannot be split into segments (see isSplittable()), when one of its
+     * parents is a translation line itself, e.g. 'between.numeric' when 'between' is a string, or when it is
+     * a translation line that would replace the lines nested under it.
      *
      * @param array<array-key, mixed> $lines
      * @param array<array-key, mixed> $overrides
@@ -46,22 +51,23 @@ final class TranslationLines
     {
         /** @var mixed $value */
         foreach ($overrides as $key => $value) {
-            $lines = self::place($lines, $key, $value);
+            // A key that cannot be placed stays as it is.
+            $lines = self::place($lines, $key, $value) ?? array_replace($lines, [$key => $value]);
         }
 
         return $lines;
     }
 
     /**
+     * Null when the key cannot be placed: the caller keeps it as it is.
+     *
      * @param array<array-key, mixed> $lines
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed>|null
      */
-    private static function place(array $lines, int|string $key, mixed $value): array
+    private static function place(array $lines, int|string $key, mixed $value): ?array
     {
         if (array_key_exists($key, $lines)) {
-            $lines[$key] = self::override($lines[$key], $value);
-
-            return $lines;
+            return self::override($lines, $key, $value);
         }
 
         $leaves = self::leavesBelongingInDottedKeys($lines, $key, $value);
@@ -92,52 +98,49 @@ final class TranslationLines
     }
 
     /**
-     * Places a key that is not in the lines yet: a dotted key in the longest existing key, or nested.
+     * Places a key that is not in the lines yet: a dotted key in the longest existing key it starts with,
+     * e.g. 'items.*.name' before 'items', or else nested under its first segment. Null when nesting would
+     * replace a translation line, here or deeper, or the lines nested under the key.
      *
      * @param array<array-key, mixed> $lines
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed>|null
      */
-    private static function placeNew(array $lines, int|string $key, mixed $value): array
+    private static function placeNew(array $lines, int|string $key, mixed $value): ?array
     {
-        $parent = self::parentToPlaceIn($lines, $key);
-
-        if ($parent === null) {
+        if (!self::isDotted($key)) {
             $lines[$key] = $value;
 
             return $lines;
         }
 
-        /** @var array<array-key, mixed> $parentLines */
+        $parent = self::longestExistingParent($lines, (string) $key) ?? Str::before((string) $key, '.');
+        $rest = Str::after((string) $key, $parent . '.');
+        /** @var mixed $parentLines */
         $parentLines = $lines[$parent] ?? [];
-        $lines[$parent] = self::place($parentLines, Str::after((string) $key, $parent . '.'), $value);
 
-        return $lines;
+        $placed = is_array($parentLines) ? self::place($parentLines, $rest, $value) : null;
+
+        return $placed === null ? null : array_replace($lines, [$parent => $placed]);
     }
 
     /**
-     * The key to place a dotted key in: the longest existing key it starts with, e.g. 'items.*.name' before
-     * 'items', or else its first segment. Null when the key stays as it is: it is not dotted, or nesting
-     * would replace a translation line.
+     * Overrides an existing line: an array line is merged with an overriding array, a translation line is
+     * replaced. Null when a translation line would replace an array line: the lines nested in it stay, or
+     * Laravel would no longer find them.
      *
      * @param array<array-key, mixed> $lines
+     * @return array<array-key, mixed>|null
      */
-    private static function parentToPlaceIn(array $lines, int|string $key): ?string
+    private static function override(array $lines, int|string $key, mixed $value): ?array
     {
-        if (!self::isDotted($key)) {
-            return null;
+        /** @var mixed $line */
+        $line = $lines[$key];
+
+        if (!is_array($line)) {
+            return array_replace($lines, [$key => $value]);
         }
 
-        $parent = self::longestExistingParent($lines, (string) $key) ?? Str::before((string) $key, '.');
-
-        return !array_key_exists($parent, $lines) || is_array($lines[$parent]) ? $parent : null;
-    }
-
-    /**
-     * An array line is merged with an overriding array, any other line is replaced.
-     */
-    private static function override(mixed $line, mixed $value): mixed
-    {
-        return is_array($line) && is_array($value) ? self::merge($line, $value) : $value;
+        return is_array($value) ? array_replace($lines, [$key => self::merge($line, $value)]) : null;
     }
 
     /**

@@ -2,6 +2,11 @@
 
 All notable changes to the __Laravel Chained Translator__ will be documented in this file.
 
+## Unreleased
+### Fixed
+- A flat key whose parent is a translation line too is found again, e.g. `'pages.list.show'` next to `'pages.list'`, as in a file keyed by route names. Version v3.0.0 left such a key halfway, as `'pages' => ['list.show' => ...]`, where Laravel does not find it, so `__('group.pages.list.show')` returned the key. A dotted key is now placed as a whole or stays flat at the top of the group.
+- A flat key no longer replaces the lines nested under it, e.g. `'pages.list'` after `'pages.list.show'`. Before, the nested lines were lost, depending on the order of the keys.
+
 ## Version v3.0.0
 ### Fixed
 - On Laravel 11+, the default loader now also reads the translations Laravel ships in `Illuminate/Translation/lang`, as Laravel's own loader does. Before, validation and pagination messages showed as bare keys (e.g. `validation.required`) unless the app's `lang/` directory had complete copies of the framework files.

@@ -109,6 +109,21 @@ describe('saving and reading', function () {
         ]);
     });
 
+    it('finds a flat key whose parent is a translation line too, whatever their order', function () {
+        // Laravel finds both, e.g. route names used as keys: 'pages.list' and 'pages.list.show'.
+        $this->writeLangFile($this->langPath . '/en/paths.php', [
+            'pages.list' => 'pages',
+            'pages.list.show' => 'pages/{page}',
+            'posts.list.show' => 'posts/{post}',
+            'posts.list' => 'posts',
+        ]);
+
+        expect(__('paths.pages.list', [], 'en'))->toBe('pages');
+        expect(__('paths.pages.list.show', [], 'en'))->toBe('pages/{page}');
+        expect(__('paths.posts.list', [], 'en'))->toBe('posts');
+        expect(__('paths.posts.list.show', [], 'en'))->toBe('posts/{post}');
+    });
+
     it('keeps dotted keys flat when keys are not grouped in arrays', function () {
         config()->set('laravel-chained-translator.group_keys_in_array', false);
 

@@ -50,6 +50,16 @@ describe('TranslationLines::merge', function () {
         ]);
     });
 
+    it('keeps a dotted override whole when a deeper parent is a translation line', function () {
+        // Laravel finds a flat key only at the top of the group, so it must not be left halfway.
+        $lines = ['menu' => ['home' => 'Home']];
+
+        expect(TranslationLines::merge($lines, ['menu.home.title' => 'Title']))->toBe([
+            'menu' => ['home' => 'Home'],
+            'menu.home.title' => 'Title',
+        ]);
+    });
+
     it('overrides lists by index, like array_replace_recursive', function () {
         expect(TranslationLines::merge(['options' => ['A', 'B']], ['options' => ['X']]))->toBe([
             'options' => ['X', 'B'],
@@ -64,6 +74,24 @@ describe('TranslationLines::undot', function () {
 
         expect(TranslationLines::undot($lines))->toBe([
             'greeting' => ['hello' => 'Dotted hello', 'bye' => 'Bye'],
+        ]);
+    });
+
+    it('keeps a dotted key whole when one of its parents is a translation line too', function () {
+        $lines = ['pages.list' => 'pages', 'pages.list.show' => 'pages/{page}', 'pages.other.edit' => 'edit'];
+
+        expect(TranslationLines::undot($lines))->toBe([
+            'pages' => ['list' => 'pages', 'other' => ['edit' => 'edit']],
+            'pages.list.show' => 'pages/{page}',
+        ]);
+    });
+
+    it('keeps a dotted key whole when it would replace the lines nested under it', function () {
+        $lines = ['pages.list.show' => 'pages/{page}', 'pages.list' => 'pages'];
+
+        expect(TranslationLines::undot($lines))->toBe([
+            'pages' => ['list' => ['show' => 'pages/{page}']],
+            'pages.list' => 'pages',
         ]);
     });
 });
