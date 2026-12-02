@@ -63,6 +63,36 @@ class TranslationGroupFinder
     }
 
     /**
+     * Returns the locales in a lang directory: its locale directories and JSON files. Directories that are not a
+     * valid locale, like "vendor", are skipped.
+     *
+     * @return array<int, string>
+     */
+    public function findLocalesIn(string $langDirPath): array
+    {
+        if (!is_dir($langDirPath)) {
+            return [];
+        }
+
+        $locales = array_map(basename(...), $this->files->directories($langDirPath));
+
+        /** @var list<string> $jsonFiles */
+        $jsonFiles = $this->files->glob($langDirPath . DIRECTORY_SEPARATOR . '*.json');
+
+        foreach ($jsonFiles as $file) {
+            $locales[] = basename($file, '.json');
+        }
+
+        $locales = array_filter(
+            array_unique($locales),
+            fn(string $locale): bool => $locale !== 'vendor' && $this->nameParser->isValidLocale($locale),
+        );
+        sort($locales);
+
+        return $locales;
+    }
+
+    /**
      * Determines the translation group identifier for a single file, or null if the file
      * is a directory or an unrecognised file type.
      */
