@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Statikbe\LaravelChainedTranslator;
 
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Filesystem\Filesystem;
 use Statikbe\LaravelChainedTranslator\Facades\ChainedTranslator;
+use Statikbe\LaravelChainedTranslator\Sanitizing\TranslationHtmlSanitizer;
 
 class TranslationServiceProvider extends BaseTranslationServiceProvider
 {
@@ -40,11 +42,24 @@ class TranslationServiceProvider extends BaseTranslationServiceProvider
             $config = $app->make(ChainedTranslatorConfig::class);
             $path = $this->getCustomLangPath();
 
-            return new ChainedTranslationManager($files, $loader, $path, $config);
+            return new ChainedTranslationManager(
+                $files,
+                $loader,
+                $path,
+                $config,
+                $app->make(TranslationHtmlSanitizer::class),
+            );
         });
+
+        $this->app->bind(TranslationHtmlSanitizer::class, self::makeSanitizer(...));
 
         // register the facade alias
         $this->app->alias(ChainedTranslationManager::class, ChainedTranslator::class);
+    }
+
+    private static function makeSanitizer(Application $app): TranslationHtmlSanitizer
+    {
+        return TranslationHtmlSanitizer::fromConfig($app->make(ChainedTranslatorConfig::class));
     }
 
     /**
@@ -59,6 +74,7 @@ class TranslationServiceProvider extends BaseTranslationServiceProvider
             'chained-translator.path.lang.custom',
             ChainedTranslationManager::class,
             ChainedTranslatorConfig::class,
+            TranslationHtmlSanitizer::class,
         ];
     }
 

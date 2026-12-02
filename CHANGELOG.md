@@ -2,7 +2,14 @@
 
 All notable changes to the __Laravel Chained Translator__ will be documented in this file.
 
-## Unreleased
+## Version 3.1.0 - Unreleased
+### Added
+- `TranslationHtmlSanitizer` removes unsafe HTML (scripts, event handlers, `style` attributes, `javascript:` and `data:` links, ...) from translations, keeping an allowlist of formatting and links set in the new `sanitize_html` config. Translation managers can use it before saving. Translations without HTML tags are not changed, and links that start with a placeholder (`href=":url"`) are kept.
+- `ChainedTranslationManager::sanitizeCustomTranslations()` and the `chainedtranslator:sanitize [--dry-run]` command sanitize the custom translations that were saved before.
+- `TranslationGroupFinder::findLocalesIn()` and `TranslationGroupNameParser::isValidLocale()`.
+- Require `symfony/html-sanitizer`.
+
+## Version v3.0.1
 ### Fixed
 - A flat key whose parent is a translation line too is found again, e.g. `'pages.list.show'` next to `'pages.list'`, as in a file keyed by route names. Version v3.0.0 left such a key halfway, as `'pages' => ['list.show' => ...]`, where Laravel does not find it, so `__('group.pages.list.show')` returned the key. A dotted key is now placed as a whole or stays flat at the top of the group.
 - A flat key no longer replaces the lines nested under it, e.g. `'pages.list'` after `'pages.list.show'`. Before, the nested lines were lost, depending on the order of the keys.

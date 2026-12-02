@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Statikbe\LaravelChainedTranslator;
 
 use Illuminate\Support\Facades\Config;
+use Statikbe\LaravelChainedTranslator\Sanitizing\TranslationHtmlSanitizer;
 
 class ChainedTranslatorConfig
 {
@@ -38,5 +39,41 @@ class ChainedTranslatorConfig
     public function getJsonGroupName(): string
     {
         return Config::string(BaseTranslationServiceProvider::NAME . '.json_group', 'json-file');
+    }
+
+    /**
+     * The elements, with their allowed attributes, that are kept when translations are sanitized.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function getSanitizeAllowedElements(): array
+    {
+        /** @var array<string, array<int, string>> */
+        return Config::array(
+            BaseTranslationServiceProvider::NAME . '.sanitize_html.allowed_elements',
+            TranslationHtmlSanitizer::DEFAULT_ALLOWED_ELEMENTS,
+        );
+    }
+
+    /**
+     * The URL schemes that are allowed in links when translations are sanitized.
+     *
+     * @return array<int, string>
+     */
+    public function getSanitizeAllowedLinkSchemes(): array
+    {
+        /** @var array<int, string> */
+        return Config::array(
+            BaseTranslationServiceProvider::NAME . '.sanitize_html.allowed_link_schemes',
+            TranslationHtmlSanitizer::DEFAULT_ALLOWED_LINK_SCHEMES,
+        );
+    }
+
+    /**
+     * Whether relative links (e.g. href="/privacy") are kept when translations are sanitized.
+     */
+    public function shouldSanitizeAllowRelativeLinks(): bool
+    {
+        return Config::boolean(BaseTranslationServiceProvider::NAME . '.sanitize_html.allow_relative_links', true);
     }
 }

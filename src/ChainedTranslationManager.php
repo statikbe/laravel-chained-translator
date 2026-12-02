@@ -12,6 +12,7 @@ use RecursiveArrayIterator;
 use RecursiveIteratorIterator;
 use Statikbe\LaravelChainedTranslator\Exceptions\InvalidTranslationPathException;
 use Statikbe\LaravelChainedTranslator\Exceptions\SaveTranslationFileException;
+use Statikbe\LaravelChainedTranslator\Sanitizing\TranslationHtmlSanitizer;
 
 class ChainedTranslationManager
 {
@@ -25,6 +26,7 @@ class ChainedTranslationManager
     private readonly TranslationGroupNameParser $nameParser;
     private readonly Filesystem $filesystem;
     private readonly string $customLangPath;
+    private readonly TranslationHtmlSanitizer $sanitizer;
 
     /**
      * The filesystem instance.
@@ -48,6 +50,7 @@ class ChainedTranslationManager
         private readonly ChainLoader $translationLoader,
         string $path,
         ?ChainedTranslatorConfig $config = null,
+        ?TranslationHtmlSanitizer $sanitizer = null,
     ) {
         // Keep references for backward compatibility with subclasses
         // @mago-expect analysis:deprecated-property
@@ -61,6 +64,7 @@ class ChainedTranslationManager
         $this->nameParser = new TranslationGroupNameParser($config);
         $this->groupFinder = new TranslationGroupFinder($files, $this->nameParser);
         $this->fileWriter = new TranslationFileWriter($files, $this->nameParser, $path, $config);
+        $this->sanitizer = $sanitizer ?? TranslationHtmlSanitizer::fromConfig($config);
     }
 
     /**
@@ -87,6 +91,34 @@ class ChainedTranslationManager
             $translations = $this->getCustomTranslations($locale, $group);
             $translations->put($key, $translation);
             $this->fileWriter->writeGroupTranslations($locale, $group, $translations);
+        } finally {
+            $lock->close();
+        }
+    }
+
+    /**
+     * Removes unsafe HTML from all custom translations of a group, e.g. the ones saved before sanitizing was used.
+     * Returns the changed translations by their dotted key, with the old and the new value.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     * @throws SaveTranslationFileException
+     */
+    public function sanitizeCustomTranslations(string $locale, string $group, bool $dryRun = false): array
+    {
+        $lock = new LockableFile($this->customLangPath . DIRECTORY_SEPARATOR . self::LOCK_FILE, 'c');
+
+        try {
+            $lock->getExclusiveLock(block: true);
+            $translations = $this->getCustomTranslations($locale, $group)->all();
+            $changes = [];
+            // Nested lines keep their structure, so the file is written back the way it was read.
+            $translations = $this->sanitizer->sanitizeLines($translations, $changes);
+
+            if ($changes !== [] && !$dryRun) {
+                $this->fileWriter->writeGroupTranslations($locale, $group, collect($translations));
+            }
+
+            return $changes;
         } finally {
             $lock->close();
         }

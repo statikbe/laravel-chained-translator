@@ -44,4 +44,56 @@ return [
     | You can customize what group is used for all json translations.
     */
     'json_group' => 'json-file',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Sanitize HTML
+    |--------------------------------------------------------------------------
+    | Translations are often printed unescaped (e.g. {!! __('...') !!}), so
+    | translation managers can remove unsafe HTML (scripts, event handlers,
+    | styles, iframes, javascript: and data: URLs, ...) with
+    | TranslationHtmlSanitizer before they save a translation. Only these
+    | elements and attributes are kept. Translations without HTML tags are
+    | not changed. ChainedTranslationManager::save() does not sanitize.
+    | Clean translations that were saved before with:
+    | php artisan chainedtranslator:sanitize --dry-run
+    */
+    'sanitize_html' => [
+        // Allowed elements with their allowed attributes. rel="noopener noreferrer" is always added to links.
+        'allowed_elements' => [
+            'a' => ['href', 'title', 'target', 'rel'],
+            'strong' => [],
+            'em' => [],
+            'b' => [],
+            'i' => [],
+            'u' => [],
+            'p' => [],
+            'br' => [],
+            'span' => [],
+            'sup' => [],
+            'sub' => [],
+            'small' => [],
+            's' => [],
+            'del' => [],
+            'mark' => [],
+            'abbr' => ['title'],
+            'code' => [],
+            'blockquote' => [],
+            'h1' => [],
+            'h2' => [],
+            'h3' => [],
+            'h4' => [],
+            'h5' => [],
+            'h6' => [],
+            'ul' => [],
+            'ol' => [],
+            'li' => [],
+        ],
+
+        // Allowed URL schemes for links.
+        'allowed_link_schemes' => ['https', 'http', 'mailto'],
+
+        // Allow relative links, e.g. href="/privacy".
+        'allow_relative_links' => true,
+    ],
 ];

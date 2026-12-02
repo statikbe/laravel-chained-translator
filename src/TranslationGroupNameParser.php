@@ -72,13 +72,21 @@ class TranslationGroupNameParser
     }
 
     /**
+     * Checks if the locale can safely be used as a single path segment.
+     */
+    public function isValidLocale(string $locale): bool
+    {
+        return preg_match(self::LOCALE_PATTERN, $locale) === 1;
+    }
+
+    /**
      * Ensures the locale can safely be used as a single path segment.
      *
      * @throws InvalidTranslationPathException
      */
     public function assertValidLocale(string $locale): void
     {
-        if (preg_match(self::LOCALE_PATTERN, $locale) !== 1) {
+        if (!$this->isValidLocale($locale)) {
             throw InvalidTranslationPathException::invalidLocale($locale);
         }
     }

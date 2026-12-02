@@ -69,6 +69,19 @@ What the command writes to the default `lang` directory:
 The custom translations stay in the custom lang directory, so they keep overriding the default translations until you
 remove them. The command exits with code 0 when the merge succeeded, and with 1 when it failed.
 
+### Remove unsafe HTML from the custom translations
+Translations are often printed unescaped (e.g. `{!! __('messages.terms') !!}`), so HTML in a translation runs in the
+browser of everyone who sees it. Translation managers built on this package (e.g. the Filament and Nova translation
+managers) remove unsafe HTML when a translation is saved. To clean the translations that were saved before, run:
+
+```shell script
+php artisan chainedtranslator:sanitize --dry-run   # list the translations that would change
+php artisan chainedtranslator:sanitize
+```
+
+The command checks every custom translation file of every locale in the custom lang directory and shows each change.
+It exits with code 1 when a file could not be read or written.
+
 ## Configuration
 
 You can publish the configuration by running this command:
@@ -108,6 +121,31 @@ Set to __false__: saved as dotted keys, f.e.
 #### 4. Custom json group name
 JSON translations are shown and saved as a single translation group, named `json-file` by default. You can change this
 group name with `json_group`.
+
+#### 5. Sanitize HTML
+`sanitize_html` sets the HTML that `TranslationHtmlSanitizer` keeps: the allowed elements with their attributes, the
+allowed link schemes and whether relative links are allowed. Everything else is removed: scripts, event handlers,
+`style` attributes, iframes, and `javascript:` or `data:` links. `rel="noopener noreferrer"` is added to every link.
+Translations without HTML tags, like `Hello :name`, are not changed.
+
+Use the sanitizer in your own code before saving a translation:
+
+```php
+use Statikbe\LaravelChainedTranslator\ChainedTranslationManager;
+use Statikbe\LaravelChainedTranslator\Sanitizing\TranslationHtmlSanitizer;
+
+$sanitized = app(TranslationHtmlSanitizer::class)->sanitize($translation);
+app(ChainedTranslationManager::class)->save($locale, $group, $key, $sanitized);
+
+if (TranslationHtmlSanitizer::removedContent($translation, $sanitized)) {
+    // Tell the user that some HTML was removed.
+}
+```
+
+`ChainedTranslationManager::save()` itself does not sanitize: it saves the translation as given.
+
+Links can start with a placeholder, e.g. `<a href=":url">`. The sanitizer can't check the URL that replaces the
+placeholder, so make sure your application only passes safe URLs (e.g. no `javascript:` URLs from user input).
 
 ## Allowed locale and group names
 

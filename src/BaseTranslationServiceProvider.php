@@ -10,6 +10,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Translation\FileLoader;
 use Illuminate\Translation\TranslationServiceProvider as LaravelTranslationServiceProvider;
 use Statikbe\LaravelChainedTranslator\Console\Commands\MergeTranslationsCommand;
+use Statikbe\LaravelChainedTranslator\Console\Commands\SanitizeTranslationsCommand;
 
 class BaseTranslationServiceProvider extends LaravelTranslationServiceProvider
 {
@@ -34,6 +35,7 @@ class BaseTranslationServiceProvider extends LaravelTranslationServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 MergeTranslationsCommand::class,
+                SanitizeTranslationsCommand::class,
             ]);
         }
     }
