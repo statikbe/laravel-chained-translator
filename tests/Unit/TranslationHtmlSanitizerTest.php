@@ -142,7 +142,9 @@ describe('TranslationHtmlSanitizer', function () {
     ]);
 
     it('treats a less-than sign followed by a letter as a tag, like a browser does', function () {
-        expect(sanitizer()->sanitize('a<b'))->toBe('a');
+        // PHP 8.4+ parses HTML with the native parser, which drops the unfinished tag. Before, Symfony uses
+        // masterminds/html5, which closes it. Both read it as a tag, not as the text "<b".
+        expect(sanitizer()->sanitize('a<b'))->toBeIn(['a', 'a<b></b>']);
     });
 
     it('encodes a less-than sign before a placeholder, so the replacement cannot start a tag', function () {
